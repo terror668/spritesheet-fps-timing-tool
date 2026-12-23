@@ -397,7 +397,9 @@ window.__calcState = null;
     $("listBox").hidden = mode !== "list";
   }
   function copyText(btn, text) {
-    function done(ok) { var old = btn.textContent; btn.textContent = ok ? "Copied" : "Copy failed"; if (ok) btn.className = "ok"; setTimeout(function () { btn.textContent = old; btn.className = btn.id === "copy" ? "primary" : ""; }, 1500); }
+    var label = btn.getAttribute("data-label") || btn.textContent;
+    btn.setAttribute("data-label", label);
+    function done(ok) { clearTimeout(btn._copyTimer); btn.textContent = ok ? "Copied" : "Copy failed"; btn.className = ok ? "ok" : (btn.id === "copy" ? "primary" : ""); btn._copyTimer = setTimeout(function () { btn.textContent = label; btn.className = btn.id === "copy" ? "primary" : ""; }, 1500); }
     function fallback() {
       try {
         var ta = document.createElement("textarea"); ta.value = text; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.left = "-9999px";
