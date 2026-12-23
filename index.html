@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2D Animation FPS / GIF Delay Converter with Preview — Phaser 3 &amp; Godot 4</title>
+<meta name="description" content="Free browser tool for 2D game animation timing: convert a target FPS or a per-frame millisecond list into GIF centisecond delays with cumulative rounding, see the loop drift, preview target vs GIF-quantized timing side by side, and export Phaser 3 frame durations or Godot 4 SpriteFrames speeds. No upload.">
+<style>
+:root{--ink:#1d232b;--mute:#5b6673;--line:#d7dde4;--bg:#f6f8fa;--acc:#1f6feb;--gif:#0f7b6c;--warn:#b45309;--bad:#b91c1c}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg)}
+main{max-width:1120px;margin:0 auto;padding:24px 20px 48px}
+h1{font-size:1.7rem;margin:0 0 6px}
+h2{font-size:1.15rem;margin:0 0 10px}
+p.lede{margin:0 0 20px;color:var(--mute)}
+.grid{display:grid;grid-template-columns:320px 1fr;gap:20px;align-items:start}
+@media (max-width:860px){.grid{grid-template-columns:1fr}}
+section{background:#fff;border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin-bottom:16px}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px}
+.seg{display:flex;gap:14px;margin-bottom:10px;font-size:.92rem}
+.seg label{color:var(--ink);font-size:.92rem}
+label{display:block;font-size:.85rem;color:var(--mute)}
+label.chk{color:var(--ink);font-size:.9rem}
+input[type=number],input[type=text],select{width:100%;font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:#fff}
+input[type=radio],input[type=checkbox]{margin:0 6px 0 0;vertical-align:-2px}
+input:focus,select:focus{outline:2px solid var(--acc);outline-offset:1px;border-color:var(--acc)}
+.presets{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+button{font:inherit;font-size:.9rem;padding:6px 12px;border:1px solid var(--line);border-radius:6px;background:#fff;cursor:pointer}
+button:hover{border-color:var(--acc);color:var(--acc)}
+button.primary{background:var(--acc);border-color:var(--acc);color:#fff}
+button.primary:hover{color:#fff;filter:brightness(1.08)}
+button.ok{background:#15803d;border-color:#15803d;color:#fff}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--mute);font-size:.85rem}
+td.num{text-align:right;white-space:nowrap}
+table.frames th,table.frames td{text-align:right;padding:3px 6px;font-size:.9rem}
+table.frames th:first-child,table.frames td:first-child{text-align:left}
+table.frames td.cur{background:#eaf1fd}
+.big{font-size:1.35rem;font-weight:600}
+canvas{width:100%;height:auto;display:block;border:1px solid var(--line);border-radius:6px;background:#fff}
+pre{background:#f1f4f7;border:1px solid var(--line);border-radius:6px;padding:10px 12px;font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow:auto;max-height:320px;margin:8px 0 0}
+ul.warn{margin:0;padding-left:20px}
+ul.warn li{color:var(--warn);margin:2px 0}
+ul.warn li.bad{color:var(--bad)}
+ul.warn li.ok{color:#15803d}
+footer{margin-top:28px;color:var(--mute);font-size:.92rem}
+footer a{color:var(--acc)}
+.note{font-size:.88rem;color:var(--mute);margin:8px 0 0}
+.row{display:flex;gap:10px;align-items:center;justify-content:space-between}
+.scroll{max-height:360px;overflow:auto;border:1px solid var(--line);border-radius:6px}
+.tgl{color:#0f7b6c;font-weight:600}
+.tga{color:#1f6feb;font-weight:600}
+</style>
+</head>
+<body>
+<main>
+<h1>2D Animation FPS / GIF Delay / Engine Frame-Duration Converter</h1>
+<p class="lede">Enter a target frame rate or a list of per-frame durations. The tool converts it to GIF centisecond delays with cumulative rounding, shows how far the looping GIF drifts from the target, previews both timings side by side, and exports Phaser 3 and Godot 4 code. Everything is computed in your browser; nothing is uploaded.</p>
+
+<div class="grid">
+<section>
+<h2>Inputs</h2>
+<div class="seg">
+<label><input type="radio" name="mode" id="modeUniform" value="uniform" checked> Target FPS</label>
+<label><input type="radio" name="mode" id="modeList" value="list"> Per-frame ms list</label>
+</div>
+<div id="uniformBox">
+<div class="fields">
+<label>Target FPS (decimals allowed)<input type="number" id="fps" min="0.1" max="1000" step="any" value="12"></label>
+<label>Frame count<input type="number" id="frames" min="1" max="600" step="1" value="8"></label>
+</div>
+</div>
+<div id="listBox" hidden>
+<label>Per-frame durations (ms, comma-separated)<input type="text" id="mslist" value="100, 100, 150, 50" spellcheck="false"></label>
+</div>
+<div class="fields" style="margin-top:10px">
+<label class="chk"><input type="checkbox" id="loop" checked> Loop animation</label>
+<label>Preview speed
+<select id="speed"><option value="1">1× (real time)</option><option value="10">10×</option><option value="60">60×</option></select></label>
+</div>
+<div class="presets">
+<button type="button" data-preset="12x8">12 fps × 8 frames</button>
+<button type="button" data-preset="30x12">30 fps × 12</button>
+<button type="button" data-preset="60x60">60 fps × 60</button>
+<button type="button" data-preset="list">100, 100, 150, 50 ms</button>
+</div>
+<p class="note">Presets switch the mode and load the values. Preview speed only scales the preview clock; the numbers are always real-time.</p>
+</section>
+
+<div>
+<section>
+<h2>Results</h2>
+<table>
+<tr><th>Target ms per frame</th><td class="num" id="oMs">–</td></tr>
+<tr><th>GIF delay per frame (cs)</th><td class="num" id="oDelays">–</td></tr>
+<tr><th>Loop length, target → GIF</th><td class="num big"><span id="oLoopMs">–</span></td></tr>
+<tr><th>Drift per loop</th><td class="num" id="oDrift">–</td></tr>
+<tr><th>Effective GIF frame rate</th><td class="num" id="oEffFps">–</td></tr>
+<tr><th>Loops until drift reaches one frame</th><td class="num" id="oLoops">–</td></tr>
+<tr><th>Phaser 3</th><td class="num" id="oPhaser">–</td></tr>
+<tr><th>Godot 4</th><td class="num" id="oGodot">–</td></tr>
+</table>
+<p class="note">A GIF stores each frame delay as a whole number of centiseconds (1 cs = 10 ms). Delays come from cumulative rounding: cum<sub>i</sub> = round(i·ms/10), delay<sub>i</sub> = cum<sub>i</sub> − cum<sub>i−1</sub>, so the rounding error cannot build up inside one loop. Engine exports use the GIF-quantized frame times (delay × 10 ms), so the in-engine animation matches the exported GIF.</p>
+</section>
+
+<section>
+<h2>Preview <span class="tga">■ target timing</span> &nbsp; <span class="tgl">■ GIF-quantized timing</span></h2>
+<canvas id="cv" width="720" height="200"></canvas>
+<p class="note">Both rows run on one clock. Cell widths are proportional to frame duration; the filled cell and the vertical marker show the current frame. The number after “Δ” is how far the GIF row has slipped against the target, in frames — it grows by the per-loop drift on every loop.</p>
+</section>
+
+<section>
+<h2>Per-frame table</h2>
+<div class="scroll">
+<table class="frames">
+<thead><tr><th>#</th><th>Target ms</th><th>Cum. target</th><th>GIF delay cs</th><th>GIF ms</th><th>Cum. GIF</th><th>Cum. error</th><th>Phaser duration</th><th>Godot duration</th></tr></thead>
+<tbody id="oTable"></tbody>
+</table>
+</div>
+</section>
+
+<section>
+<h2>Warnings</h2>
+<ul class="warn" id="oWarn"><li>–</li></ul>
+</section>
+
+<section>
+<div class="row"><h2>Spec (JSON)</h2><button type="button" id="copy" class="primary">Copy JSON</button></div>
+<pre id="oJson"></pre>
+</section>
+
+<section>
+<div class="row"><h2>Phaser 3</h2><button type="button" id="copyPhaser">Copy Phaser</button></div>
+<pre id="oPhaserCode"></pre>
+<p class="note" id="nPhaser"></p>
+</section>
+
+<section>
+<div class="row"><h2>Godot 4</h2><button type="button" id="copyGodot">Copy Godot</button></div>
+<pre id="oGodotCode"></pre>
+<p class="note" id="nGodot"></p>
+</section>
+</div>
+</div>
+
+<footer>
+<h2>Related tools</h2>
+<p>Once the timing is settled, <a href="https://spritesheetgen.com/sprite-sheet-to-gif/">SpriteSheetGen's transparent GIF converter</a> turns a sprite sheet row into a looping GIF so you can check the centisecond delays in a real player. Going the other way, the <a href="https://spritesheetgen.com/gif-to-sprite-sheet/">GIF to sprite sheet converter</a> unpacks an existing GIF into a sheet, and the <a href="https://spritesheetgen.com/guides/godot-4-sprite-sheet-workflow/">Godot 4 sprite sheet workflow</a> guide shows how to import that sheet into an AnimatedSprite2D node and play it from GDScript.</p>
+<p>This page was built by the maker of SpriteSheetGen — I'm Terry Long.</p>
+</footer>
+</main>
+
+<script id="math">
+var TimingMath = (function () {
+  function parseMsList(str) {
+    return String(str == null ? "" : str).split(/[\s,;]+/).filter(Boolean).map(Number);
+  }
+  function roundTo(v, d) { var p = Math.pow(10, d); return Math.round(v * p) / p; }
+  function cumDelays(msList) {
+    var cum = 0, prev = 0, delays = [], cumCs = [], cumTargetMs = [];
+    for (var i = 0; i < msList.length; i++) {
+      cum += msList[i];
+      cumTargetMs.push(cum);
+      var c = Math.round(cum / 10);
+      cumCs.push(c);
+      delays.push(c - prev);
+      prev = c;
+    }
+    return { delays: delays, cumCs: cumCs, cumTargetMs: cumTargetMs };
+  }
+  function gcd(a, b) { a = Math.abs(a); b = Math.abs(b); while (b) { var t = a % b; a = b; b = t; } return a; }
+  // tick = gcd of all ms (integers, or scaled to 0.001 ms); speed = 1000/tick fps; duration_i = ms_i/tick
+  function godot(msList) {
+    var scale = 1, i;
+    for (i = 0; i < msList.length; i++) if (Math.abs(msList[i] - Math.round(msList[i])) > 1e-9) { scale = 1000; break; }
+    var units = msList.map(function (m) { return Math.round(m * scale); });
+    var g = units.reduce(gcd);
+    if (!(g > 0)) g = 1;
+    var tickMs = g / scale;
+    return { tickMs: tickMs, fps: 1000 / tickMs, durations: units.map(function (u) { return u / g; }) };
+  }
+  // uniform frameRate when all delays are equal, otherwise per-frame durations in ms
+  function phaser(delays, fallbackFps) {
+    var equal = delays.every(function (d) { return d === delays[0]; });
+    if (equal) return { mode: "frameRate", frameRate: roundTo(100 / delays[0], 6), durations: null };
+    return { mode: "durations", frameRate: roundTo(fallbackFps, 6), durations: delays.map(function (d) { return d * 10; }) };
+  }
+  function validate(input) {
+    if (!input || (input.mode !== "uniform" && input.mode !== "list")) throw new Error("mode must be \"uniform\" or \"list\"");
+    var ms = [], fps = null, i;
+    if (input.mode === "uniform") {
+      fps = Number(input.fps);
+      var n = Number(input.frames);
+      if (!isFinite(fps) || fps <= 0) throw new Error("FPS must be a positive number");
+      if (fps > 1000) throw new Error("FPS above 1000 is not supported: one frame would be shorter than 1 ms");
+      if (!isFinite(n) || n < 1 || Math.floor(n) !== n) throw new Error("Frame count must be a whole number of at least 1");
+      if (n > 600) throw new Error("Frame count is limited to 600");
+      for (i = 0; i < n; i++) ms.push(1000 / fps);
+    } else {
+      ms = input.ms.map(Number);
+      if (!ms.length) throw new Error("Enter at least one frame duration in ms");
+      if (ms.length > 600) throw new Error("The per-frame list is limited to 600 frames");
+      for (i = 0; i < ms.length; i++) {
+        if (!isFinite(ms[i]) || ms[i] <= 0) throw new Error("Every frame duration must be a positive number of ms");
+        if (ms[i] < 1) throw new Error("Every frame duration must be at least 1 ms");
+      }
+    }
+    return { ms: ms, fps: fps };
+  }
+  function compute(input) {
+    var v = validate(input);
+    var ms = v.ms, n = ms.length, loop = !!input.loop, i;
+    var targetMs = 0;
+    for (i = 0; i < n; i++) targetMs += ms[i];
+    var d = cumDelays(ms);
+    var gifMsList = d.delays.map(function (x) { return x * 10; });
+    var gifMs = d.cumCs[n - 1] * 10;
+    var driftMs = gifMs - targetMs;
+    var driftPct = targetMs > 0 ? 100 * driftMs / targetMs : 0;
+    var meanFrameMs = targetMs / n;
+    var exact = Math.abs(driftMs) < 1e-9;
+    var loops = exact ? null : Math.max(1, Math.ceil(meanFrameMs / Math.abs(driftMs) - 1e-9));
+    var effectiveFps = n * 1000 / gifMs;
+    var targetFps = n * 1000 / targetMs;
+    var minDelay = Math.min.apply(null, d.delays), maxDelay = Math.max.apply(null, d.delays);
+    var minMs = Math.min.apply(null, ms);
+    var warnings = [];
+    if (minDelay <= 0) warnings.push({ level: "bad", text: "At least one GIF frame has a 0 cs delay. Players do not show a frame for 0 cs: browsers substitute their own minimum (commonly around 10 cs), so real playback will be much slower than these numbers." });
+    else if (minDelay < 2) warnings.push({ level: "warn", text: "Some GIF frames have a delay under 2 cs (1 cs = 10 ms). Browsers and many GIF viewers re-time delays that short — commonly to about 2 cs or slower — so the animation will play slower than this table predicts." });
+    if (input.mode === "uniform" && v.fps > 50) warnings.push({ level: "warn", text: "Target is above 50 fps (" + roundTo(v.fps, 3) + "). GIF delays are whole centiseconds, so at this rate frames collapse to 1–2 cs and players will not keep up. Use the GIF as a rough preview and drive the real timing in the engine." });
+    else if (input.mode === "list" && minMs < 20) warnings.push({ level: "warn", text: "At least one frame is shorter than 20 ms (" + roundTo(minMs, 3) + " ms); after centisecond rounding it collapses to 1 cs, which players commonly re-time." });
+    if (maxDelay - minDelay >= 2) warnings.push({ level: "warn", text: "GIF delays vary by " + (maxDelay - minDelay) + " cs within the loop; uneven short delays make the animation look uneven in players that re-time them." });
+    if (loop && !exact && Math.abs(driftPct) >= 1) warnings.push({ level: "warn", text: "Looping drift: every loop is " + fmtSigned(driftMs) + " (" + Math.abs(roundTo(driftPct, 2)) + "%) " + (driftMs > 0 ? "longer" : "shorter") + " than the target, so after " + loops + " loops the GIF is a full frame " + (driftMs > 0 ? "behind" : "ahead") + "." });
+    function fmtSigned(x) { return (x > 0 ? "+" : "") + roundTo(x, 3) + " ms"; }
+    return {
+      input: { mode: input.mode, fps: input.mode === "uniform" ? v.fps : null, frames: input.mode === "uniform" ? n : null, ms: input.mode === "list" ? ms : null, loop: loop },
+      frameCount: n,
+      target: { fps: roundTo(targetFps, 4), msPerFrame: ms.map(function (m) { return roundTo(m, 4); }), totalMs: roundTo(targetMs, 4) },
+      gif: {
+        delaysCs: d.delays, msPerFrame: gifMsList, totalMs: gifMs, effectiveFps: roundTo(effectiveFps, 4),
+        driftMs: roundTo(driftMs, 4), driftPct: roundTo(driftPct, 4), exactLoop: exact, loopsUntilOneFrame: loops,
+        minDelayCs: minDelay, maxDelayCs: maxDelay
+      },
+      phaser: phaser(d.delays, targetFps),
+      godot: godot(gifMsList),
+      warnings: warnings.map(function (w) { return w.text; }),
+      _detail: { warnings: warnings, cumTargetMs: d.cumTargetMs, cumCs: d.cumCs, exact: { target: ms, gif: gifMsList } }
+    };
+  }
+  return { parseMsList: parseMsList, cumDelays: cumDelays, godot: godot, phaser: phaser, compute: compute };
+})();
+</script>
+
+<script>
+window.__calcError = null;
+window.__calcState = null;
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var cv = $("cv"), ctx = cv.getContext("2d");
+  var rows = null, loopOn = true, last = null, raf = 0;
+  function fmtMs(v, d) { d = d == null ? 2 : d; return (Math.round(v * Math.pow(10, d)) / Math.pow(10, d)) + " ms"; }
+  function round(v, d) { return Math.round(v * Math.pow(10, d)) / Math.pow(10, d); }
+  function listText(a, max) { var s = a.slice(0, max || 60).join(", "); return a.length > (max || 60) ? s + ", …" : s; }
+  function input() {
+    var mode = document.querySelector('input[name=mode]:checked').value;
+    return mode === "uniform"
+      ? { mode: "uniform", fps: Number($("fps").value), frames: Number($("frames").value), loop: $("loop").checked }
+      : { mode: "list", ms: TimingMath.parseMsList($("mslist").value), loop: $("loop").checked };
+  }
+  function phaserSnippet(s) {
+    var p = s.phaser, last = s.frameCount - 1, rep = s.input.loop ? -1 : 0, lines;
+    if (p.mode === "frameRate") {
+      lines = [
+        "// " + s.frameCount + " frames at a uniform " + p.frameRate + " fps (every GIF frame = " + s.gif.msPerFrame[0] + " ms)",
+        "this.anims.create({",
+        "  key: \"walk\",",
+        "  frames: this.anims.generateFrameNumbers(\"walk\", { start: 0, end: " + last + " }),",
+        "  frameRate: " + p.frameRate + ",",
+        "  repeat: " + rep + (rep === -1 ? "  // loop forever (0 = play once)" : "  // play once (-1 = loop forever)"),
+        "});"
+      ];
+    } else {
+      lines = [
+        "// " + s.frameCount + " frames, per-frame durations in ms (matches the GIF's centisecond timing)",
+        "this.anims.create({",
+        "  key: \"walk\",",
+        "  frames: ["
+      ];
+      p.durations.forEach(function (d, i) { lines.push("    { key: \"walk\", frame: " + i + ", duration: " + d + " }" + (i < last ? "," : "")); });
+      lines.push("  ],");
+      lines.push("  frameRate: " + p.frameRate + ",  // uniform tick, used if play() overrides frameRate or duration");
+      lines.push("  repeat: " + rep + (rep === -1 ? "  // loop forever" : "  // play once"));
+      lines.push("});");
+    }
+    return lines.join("\n");
+  }
+  function godotSnippet(s) {
+    var g = s.godot, n = s.frameCount, fps = (Math.round(g.fps * 1000) / 1000).toString();
+    var lines = [
+      "# " + n + " frames: tick = " + g.tickMs + " ms, animation speed = " + fps + " fps, duration_i = ms_i / tick",
+      "var frames := SpriteFrames.new()",
+      "frames.add_animation(\"walk\")",
+      "frames.set_animation_speed(\"walk\", " + fps + ")",
+      "frames.set_animation_loop(\"walk\", " + (s.input.loop ? "true" : "false") + ")"
+    ];
+    g.durations.forEach(function (d, i) { lines.push("frames.add_frame(\"walk\", walk_" + i + ", " + d + ".0)  # " + s.gif.msPerFrame[i] + " ms"); });
+    lines.push("", "# walk_0 … are Texture2D frames, e.g. AtlasTexture regions of your sprite sheet", "$AnimatedSprite2D.sprite_frames = frames", "$AnimatedSprite2D.play(\"walk\")");
+    return lines.join("\n");
+  }
+  function render() {
+    var s = TimingMath.compute(input()), t = s.target, g = s.gif;
+    var uniform = t.msPerFrame.every(function (m) { return m === t.msPerFrame[0]; });
+    $("oMs").textContent = uniform ? fmtMs(t.msPerFrame[0], 3) : Math.min.apply(null, t.msPerFrame) + " – " + Math.max.apply(null, t.msPerFrame) + " ms (varies, see table)";
+    $("oDelays").textContent = listText(g.delaysCs) + " cs";
+    $("oLoopMs").textContent = fmtMs(t.totalMs, 2) + " → " + g.totalMs + " ms";
+    $("oDrift").textContent = g.exactLoop ? "0 ms (exact)" : (g.driftMs > 0 ? "+" : "") + g.driftMs + " ms (" + (g.driftPct > 0 ? "+" : "") + g.driftPct + " %)";
+    $("oEffFps").textContent = g.effectiveFps + " fps (target " + t.fps + ")";
+    $("oLoops").textContent = !s.input.loop ? "– (plays once, no drift accumulates)" : g.exactLoop ? "never (the GIF loop is exactly one target loop)" : g.loopsUntilOneFrame + " loops (one target frame = " + fmtMs(t.totalMs / s.frameCount, 2) + ")";
+    $("oPhaser").textContent = s.phaser.mode === "frameRate" ? "frameRate: " + s.phaser.frameRate + " (delays are uniform)" : "per-frame durations: " + listText(s.phaser.durations) + " ms";
+    $("oGodot").textContent = "tick " + s.godot.tickMs + " ms · speed " + (Math.round(s.godot.fps * 1000) / 1000) + " fps · durations " + listText(s.godot.durations);
+    var tb = $("oTable"); tb.textContent = "";
+    var frag = document.createDocumentFragment();
+    for (var i = 0; i < s.frameCount; i++) {
+      var tr = document.createElement("tr");
+      [i, t.msPerFrame[i], round(s._detail.cumTargetMs[i], 3), g.delaysCs[i], g.msPerFrame[i], s._detail.cumCs[i] * 10, round(s._detail.cumCs[i] * 10 - s._detail.cumTargetMs[i], 3), s.phaser.durations ? s.phaser.durations[i] : s.phaser.frameRate + " fps", s.godot.durations[i]].forEach(function (v, k) {
+        var td = document.createElement("td"); td.textContent = v; if (k === 0) td.className = "idx"; tr.appendChild(td);
+      });
+      frag.appendChild(tr);
+    }
+    tb.appendChild(frag);
+    var ul = $("oWarn"); ul.textContent = "";
+    if (!s.warnings.length) { var ok = document.createElement("li"); ok.className = "ok"; ok.textContent = "No warnings for this timing."; ul.appendChild(ok); }
+    s._detail.warnings.forEach(function (w) { var li = document.createElement("li"); li.className = w.level; li.textContent = w.text; ul.appendChild(li); });
+    var out = {}; Object.keys(s).forEach(function (k) { if (k !== "_detail") out[k] = s[k]; });
+    $("oJson").textContent = JSON.stringify(out, null, 2);
+    $("oPhaserCode").textContent = phaserSnippet(s);
+    $("oGodotCode").textContent = godotSnippet(s);
+    $("nPhaser").textContent = s.phaser.mode === "frameRate"
+      ? "All GIF delays are equal, so a single frameRate reproduces them. Use frameRate: " + round(1000 / (t.totalMs / s.frameCount), 4) + " instead if you want the exact target timing rather than the quantized one."
+      : "Phaser reads a frame's duration as milliseconds and uses it as that frame's tick instead of the frameRate-derived one, as long as the sprite plays at the animation's own frame rate. If you pass a different frameRate or a total duration to sprite.play({ … }), the per-frame durations are ignored and the uniform tick is used (Animation.js, getNextTick); timeScale still scales the whole animation. Use frameRate: " + round(1000 / (t.totalMs / s.frameCount), 4) + " with generateFrameNumbers if you prefer the exact target timing over the quantized one.";
+    $("nGodot").textContent = "In Godot 4 a frame with duration d is shown for d / animation_speed seconds (AnimatedSprite2D multiplies the speed by 1 / duration per frame; durations are clamped to at least 0.01). Set set_animation_loop to false to play once; AnimatedSprite2D.speed_scale multiplies the whole animation on top.";
+    rows = [
+      { ms: s._detail.exact.target, total: t.totalMs, t: 0, rate: t.fps + " fps · " + fmtMs(t.totalMs, 2) + " / loop" },
+      { ms: s._detail.exact.gif, total: g.totalMs, t: 0, rate: g.effectiveFps + " fps · " + g.totalMs + " ms / loop" }
+    ];
+    loopOn = s.input.loop;
+    window.__calcState = s;
+    return s;
+  }
+  function position(row, t) {
+    var loop = 0, phase = t;
+    if (loopOn) { loop = Math.floor(t / row.total); phase = t - loop * row.total; }
+    else if (t >= row.total) phase = row.total;
+    var acc = 0, idx = row.ms.length - 1;
+    for (var k = 0; k < row.ms.length; k++) { acc += row.ms[k]; if (phase < acc) { idx = k; break; } }
+    return { idx: idx, phase: phase, loop: loop };
+  }
+  function tick(now) {
+    raf = requestAnimationFrame(tick);
+    if (!rows) return;
+    var dt = last == null ? 0 : Math.min(100, now - last);
+    last = now;
+    dt *= Number($("speed").value);
+    rows.forEach(function (row) { if (loopOn || row.t < row.total) row.t = loopOn ? row.t + dt : Math.min(row.total, row.t + dt); });
+    var W = cv.width, H = cv.height, X0 = 12, XW = W - 24;
+    ctx.clearRect(0, 0, W, H);
+    var ps = rows.map(function (row) { return position(row, row.t); });
+    rows.forEach(function (row, r) {
+      var y = 14 + r * 92, p = ps[r], sy = y + 8, sh = 40, x = X0, accent = r === 0 ? "#1f6feb" : "#0f7b6c";
+      ctx.fillStyle = "#1d232b"; ctx.font = "600 12px system-ui, sans-serif"; ctx.textAlign = "left";
+      ctx.fillText((r === 0 ? "TARGET  " : "GIF (quantized)  ") + row.rate, X0, y);
+      row.ms.forEach(function (m, i) {
+        var w = XW * m / row.total;
+        ctx.fillStyle = i === p.idx ? accent : "#e4e8ec";
+        ctx.fillRect(x, sy, w, sh);
+        ctx.strokeStyle = "#b8c0c8"; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, sy + 0.5, w - 1, sh - 1);
+        if (w >= 16) { ctx.fillStyle = i === p.idx ? "#fff" : "#5b6673"; ctx.font = "11px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.fillText(String(i), x + w / 2, sy + sh / 2 + 4); ctx.textAlign = "left"; }
+        x += w;
+      });
+      var px = X0 + XW * (p.phase / row.total);
+      ctx.strokeStyle = accent; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(px, sy - 3); ctx.lineTo(px, sy + sh + 3); ctx.stroke();
+      var status = "frame " + (p.idx + 1) + " / " + row.ms.length + "  ·  " + fmtMs(p.phase, 1) + " into loop " + (p.loop + 1);
+      if (r === 1) { var off = (ps[0].loop + ps[0].phase / rows[0].total) - (p.loop + p.phase / row.total); status += "  ·  Δ " + (off >= 0 ? "+" : "") + (off * row.ms.length).toFixed(2) + " frames vs target"; }
+      else if (!loopOn) status = "frame " + (p.idx + 1) + " / " + row.ms.length + "  ·  " + (row.t >= row.total ? "finished" : fmtMs(row.t, 1) + " elapsed");
+      ctx.fillStyle = "#5b6673"; ctx.font = "12px system-ui, sans-serif"; ctx.textAlign = "left";
+      ctx.fillText(status, X0, sy + sh + 20);
+    });
+  }
+  function recalc() {
+    try { window.__calcError = null; render(); }
+    catch (e) { window.__calcError = String(e); rows = null; ctx.clearRect(0, 0, cv.width, cv.height); var ul = $("oWarn"); ul.textContent = ""; var li = document.createElement("li"); li.className = "bad"; li.textContent = String(e); ul.appendChild(li); }
+  }
+  function syncMode() {
+    var mode = document.querySelector('input[name=mode]:checked').value;
+    $("uniformBox").hidden = mode !== "uniform";
+    $("listBox").hidden = mode !== "list";
+  }
+  function copyText(btn, text) {
+    function done(ok) { var old = btn.textContent; btn.textContent = ok ? "Copied" : "Copy failed"; if (ok) btn.className = "ok"; setTimeout(function () { btn.textContent = old; btn.className = btn.id === "copy" ? "primary" : ""; }, 1500); }
+    function fallback() {
+      try {
+        var ta = document.createElement("textarea"); ta.value = text; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.left = "-9999px";
+        document.body.appendChild(ta); ta.select(); var ok = document.execCommand("copy"); document.body.removeChild(ta); done(ok);
+      } catch (e) { done(false); }
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function () { done(true); }, fallback);
+    else fallback();
+  }
+  ["fps", "frames", "mslist", "loop"].forEach(function (id) { $(id).addEventListener("input", recalc); $(id).addEventListener("change", recalc); });
+  Array.prototype.forEach.call(document.querySelectorAll('input[name=mode]'), function (r) { r.addEventListener("change", function () { syncMode(); recalc(); }); });
+  Array.prototype.forEach.call(document.querySelectorAll("[data-preset]"), function (b) {
+    b.addEventListener("click", function () {
+      var k = b.getAttribute("data-preset");
+      if (k === "list") { $("modeList").checked = true; $("mslist").value = "100, 100, 150, 50"; }
+      else { $("modeUniform").checked = true; $("fps").value = k.split("x")[0]; $("frames").value = k.split("x")[1]; }
+      $("loop").checked = true; syncMode(); recalc();
+    });
+  });
+  $("copy").addEventListener("click", function () { copyText(this, $("oJson").textContent); });
+  $("copyPhaser").addEventListener("click", function () { copyText(this, $("oPhaserCode").textContent); });
+  $("copyGodot").addEventListener("click", function () { copyText(this, $("oGodotCode").textContent); });
+  window.addEventListener("error", function (e) { window.__calcError = String(e.message || e.error || "error"); });
+  syncMode();
+  recalc();
+  raf = requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>
